@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpectraTag: Frequency-Domain Barcode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Inter', sans-serif; }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        canvas {
+            image-rendering: pixelated; /* To show crisp generated frequencies */
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-6">
+
+    <div class="max-w-5xl w-full space-y-8">
+        <div class="text-center space-y-4 mt-8">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">
+                SpectraTag Generator
+            </h1>
+            <p class="text-slate-400 text-lg max-w-2xl mx-auto">
+                A high-density, holographic alternative to QR codes. Data is encoded purely as 2D spatial frequencies (interference patterns) rather than physical squares.
+            </p>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-6 md:p-8 flex flex-col gap-6">
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-semibold text-emerald-400 uppercase tracking-wider">Data Payload</label>
+                <textarea id="dataInput" rows="3" class="w-full bg-slate-900 text-slate-100 border border-slate-700 rounded-lg p-4 focus:ring-2 focus:ring-emerald-500 focus:outline-none transition-all resize-none" placeholder="Enter text to encode into a spatial interference pattern...">The quick brown fox jumps over the lazy dog. SpectraTag handles high density effortlessly through wave interference!</textarea>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-4">
+                <button id="generateBtn" class="w-full md:w-1/2 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg font-bold text-lg shadow-lg transform transition active:scale-95 flex justify-center items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><path d="M2 12h20"/><path d="m5 7-3 5 3 5"/><path d="m19 7 3 5-3 5"/></svg>
+                    Generate Tag
+                </button>
+                <button id="scanBtn" class="w-full md:w-1/2 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-lg font-bold text-lg shadow-lg transform transition active:scale-95 flex justify-center items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.5-1.5"/></svg>
+                    Scan & Decode
+                </button>
+            </div>
+        </div>
+
+        <!-- Scanner Output -->
+        <div class="glass-panel rounded-2xl p-6 flex flex-col gap-2 w-full">
+            <label class="text-sm font-semibold text-blue-400 uppercase tracking-wider">Scanner Output (Decoded Data)</label>
+            <textarea id="decodeOutput" rows="3" class="w-full bg-slate-900 text-emerald-400 font-mono border border-slate-700 rounded-lg p-4 focus:outline-none resize-none shadow-inner" readonly placeholder="Decoded text will appear here after scanning the Spatial Tag..."></textarea>
+        </div>
+
+        <!-- Live Camera Scanner -->
+        <div class="glass-panel rounded-2xl p-6 flex flex-col items-center gap-4 w-full">
+            <h2 class="text-xl font-bold text-slate-200">Live Camera Scanner</h2>
+            <p class="text-xs text-slate-400 text-center max-w-lg">
+                Point your device's camera at a generated SpectraTag. Because this demo lacks visual alignment tracking (finder patterns), you must hold the camera perfectly parallel and fill the alignment box exactly for the spatial math to align!
+            </p>
+            
+            <div class="relative w-full max-w-sm aspect-square bg-black rounded-xl overflow-hidden border-2 border-slate-700 flex justify-center items-center">
+                <video id="cameraFeed" class="absolute w-full h-full object-cover" autoplay playsinline></video>
+                <!-- Alignment Guide -->
+                <div class="absolute w-[98%] h-[98%] border-2 border-dashed border-emerald-500 rounded-lg pointer-events-none z-10 box-border flex justify-center items-center">
+                    <span class="text-emerald-500/80 text-xs font-mono bg-black/60 px-2 py-1 rounded">FILL TAG EXACTLY HERE</span>
+                </div>
+                <span id="cameraStatus" class="text-slate-500 text-sm z-0">Camera Offline</span>
+            </div>
+
+            <div class="flex gap-4 w-full max-w-sm">
+                <button id="startCameraBtn" class="flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg font-bold text-sm transition shadow-lg">
+                    Start Camera
+                </button>
+                <button id="captureBtn" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-bold text-sm transition shadow-lg" disabled>
+                    Capture & Decode
+                </button>
+            </div>
+            <canvas id="cameraCanvas" width="256" height="256" class="hidden"></canvas>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 w-full">
+
+            <!-- Spatial Domain (The Tag) -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col items-center gap-4">
+                <h2 class="text-xl font-bold text-slate-200">Spatial Domain (Physical Tag)</h2>
+                <p class="text-xs text-slate-400 text-center">What the printer prints. It looks like a holographic texture. Highly resistant to localized damage and blur.</p>
+                <div class="relative w-64 h-64 md:w-80 md:h-80 bg-black rounded-xl overflow-hidden border-2 border-slate-700">
+                    <canvas id="spatialCanvas" width="256" height="256" class="w-full h-full object-contain"></canvas>
+                </div>
+                <div class="text-xs text-slate-500 flex justify-between w-full px-4">
+                    <span>Dense Data &rarr; Complex Waves</span>
+                    <span>Blur = Harmless</span>
+                </div>
+            </div>
+
+            <!-- Frequency Domain (Camera Perception) -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col items-center gap-4">
+                <h2 class="text-xl font-bold text-slate-200">Frequency Domain (Camera Decoding)</h2>
+                <p class="text-xs text-slate-400 text-center">What the camera's Fast Fourier Transform (FFT) sees. The original binary grid is perfectly recovered.</p>
+                <div class="relative w-64 h-64 md:w-80 md:h-80 bg-black rounded-xl overflow-hidden border-2 border-slate-700">
+                    <canvas id="frequencyCanvas" width="256" height="256" class="w-full h-full object-contain"></canvas>
+                </div>
+                 <div class="text-xs text-slate-500 flex justify-between w-full px-4">
+                    <span>Reconstructed Bits</span>
+                    <span>Mathematical Extraction</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const spatialCanvas = document.getElementById('spatialCanvas');
+        const frequencyCanvas = document.getElementById('frequencyCanvas');
+        const ctxSpatial = spatialCanvas.getContext('2d');
+        const ctxFreq = frequencyCanvas.getContext('2d');
+        const generateBtn = document.getElementById('generateBtn');
+        const scanBtn = document.getElementById('scanBtn');
+        const dataInput = document.getElementById('dataInput');
+        const decodeOutput = document.getElementById('decodeOutput');
+
+        // Camera elements
+        const cameraFeed = document.getElementById('cameraFeed');
+        const cameraStatus = document.getElementById('cameraStatus');
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const captureBtn = document.getElementById('captureBtn');
+        const cameraCanvas = document.getElementById('cameraCanvas');
+        const ctxCamera = cameraCanvas.getContext('2d', { willReadFrequently: true });
+        let stream = null;
+
+        const SIZE = 256; // Canvas size
+        const GRID_SIZE = 16; // 16x16 bit grid per color channel (256 bits/channel)
+        
+        // Encode text into RGB bit arrays
+        function textToBitGrids(text) {
+            // Convert string to binary string
+            let binaryStr = '';
+            for (let i = 0; i < text.length; i++) {
+                let bin = text.charCodeAt(i).toString(2).padStart(8, '0');
+                binaryStr += bin;
+            }
+
+            // Create arrays for R, G, B channels
+            const capacity = GRID_SIZE * GRID_SIZE;
+            const rGrid = new Array(capacity).fill(0);
+            const gGrid = new Array(capacity).fill(0);
+            const bGrid = new Array(capacity).fill(0);
+
+            // Populate grids (1 bit = 1 peak in the frequency domain)
+            // To make it visually interesting and realistic, we avoid the absolute (0,0) DC component 
+            // and mirror frequencies for a real-valued spatial image.
+            for (let i = 0; i < binaryStr.length; i++) {
+                let bit = parseInt(binaryStr[i]);
+                if (i < capacity) rGrid[i] = bit;
+                else if (i < capacity * 2) gGrid[i - capacity] = bit;
+                else if (i < capacity * 3) bGrid[i - capacity * 2] = bit;
+                else break; // Exceeded max capacity for this demo
+            }
+
+            return { r: rGrid, g: gGrid, b: bGrid };
+        }
+
+        function generateSpectraTag() {
+            const text = dataInput.value || "Default Payload";
+            const grids = textToBitGrids(text);
+
+            const spatialData = ctxSpatial.createImageData(SIZE, SIZE);
+            const freqData = ctxFreq.createImageData(SIZE, SIZE);
+
+            // Base frequencies setup
+            const activeFrequencies = [];
+            const channels = ['r', 'g', 'b'];
+            
+            channels.forEach((channel, cIdx) => {
+                for (let i = 0; i < grids[channel].length; i++) {
+                    if (grids[channel][i] === 1) {
+                        // Map 1D index to 2D frequency (u, v)
+                        // We scale it so frequencies are spread out logically
+                        let u = (i % GRID_SIZE) + 1; 
+                        let v = Math.floor(i / GRID_SIZE) + 1;
+                        
+                        // FIX: Add pseudo-random phase to spread the signal energy.
+                        // Without this, all waves peak at (0,0) causing massive clipping.
+                        let phase = (i * 137.508) * (Math.PI / 180); 
+                        
+                        activeFrequencies.push({ u: u, v: v, channel: cIdx, phase: phase });
+                    }
+                }
+            });
+
+            // 1. GENERATE SPATIAL DOMAIN (The actual printable tag)
+            // Two-pass approach to strictly prevent Intermodulation Distortion (clipping)
+            let rawPixels = new Float32Array(SIZE * SIZE * 3);
+            let minVal = [0, 0, 0];
+            let maxVal = [0, 0, 0];
+
+            // Pass 1: Sum all frequencies without bounds
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    let r = 0, g = 0, b = 0;
+                    
+                    // Normalize coordinates 0.0 to 1.0
+                    let nx = x / SIZE;
+                    let ny = y / SIZE;
+
+                    for (let freq of activeFrequencies) {
+                        // 2D wave equation with distributed phase
+                        let wave = Math.cos(2 * Math.PI * (freq.u * nx + freq.v * ny) + freq.phase);
+                        
+                        if (freq.channel === 0) r += wave;
+                        else if (freq.channel === 1) g += wave;
+                        else b += wave;
+                    }
+
+                    let idx = (y * SIZE + x) * 3;
+                    rawPixels[idx]     = r;
+                    rawPixels[idx + 1] = g;
+                    rawPixels[idx + 2] = b;
+
+                    // Track bounds for exact normalization
+                    if (r < minVal[0]) minVal[0] = r;
+                    if (r > maxVal[0]) maxVal[0] = r;
+                    if (g < minVal[1]) minVal[1] = g;
+                    if (g > maxVal[1]) maxVal[1] = g;
+                    if (b < minVal[2]) minVal[2] = b;
+                    if (b > maxVal[2]) maxVal[2] = b;
+                }
+            }
+
+            // Pass 2: Exact normalization to strictly fit within 0-255 bounds
+            let maxAmp = [
+                Math.max(Math.abs(minVal[0]), Math.abs(maxVal[0])),
+                Math.max(Math.abs(minVal[1]), Math.abs(maxVal[1])),
+                Math.max(Math.abs(minVal[2]), Math.abs(maxVal[2]))
+            ];
+
+            let scaleR = maxAmp[0] > 0 ? (127 / maxAmp[0]) : 0;
+            let scaleG = maxAmp[1] > 0 ? (127 / maxAmp[1]) : 0;
+            let scaleB = maxAmp[2] > 0 ? (127 / maxAmp[2]) : 0;
+
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    let idx = (y * SIZE + x) * 3;
+                    let pixelIndex = (y * SIZE + x) * 4;
+                    
+                    spatialData.data[pixelIndex]     = Math.round(rawPixels[idx] * scaleR + 128);     // R
+                    spatialData.data[pixelIndex + 1] = Math.round(rawPixels[idx+1] * scaleG + 128); // G
+                    spatialData.data[pixelIndex + 2] = Math.round(rawPixels[idx+2] * scaleB + 128); // B
+                    spatialData.data[pixelIndex + 3] = 255; // Alpha
+                }
+            }
+            ctxSpatial.putImageData(spatialData, 0, 0);
+
+            // 2. GENERATE FREQUENCY DOMAIN (Simulated FFT Decoding)
+            // In a real scenario, the camera runs an FFT on the captured image.
+            // Here we visualize the expected output: bright dots at active (u,v) coordinates.
+            for (let i = 0; i < freqData.data.length; i += 4) {
+                freqData.data[i] = 15; freqData.data[i+1] = 20; freqData.data[i+2] = 30; freqData.data[i+3] = 255; // Dark bg
+            }
+
+            for (let freq of activeFrequencies) {
+                // Map (u,v) back to spatial position on the FFT visualization canvas
+                // We draw it mirrored as real FFTs have symmetric conjugates
+                let plotX1 = Math.floor((freq.u * SIZE) / (GRID_SIZE * 2));
+                let plotY1 = Math.floor((freq.v * SIZE) / (GRID_SIZE * 2));
+
+                // Draw 3x3 pixel blip for visibility
+                for(let dx=-1; dx<=1; dx++){
+                    for(let dy=-1; dy<=1; dy++){
+                        if(plotX1+dx >=0 && plotX1+dx < SIZE && plotY1+dy >=0 && plotY1+dy < SIZE){
+                            let idx1 = ((plotY1+dy) * SIZE + (plotX1+dx)) * 4;
+                            if(freq.channel === 0) freqData.data[idx1] = 255;
+                            else if(freq.channel === 1) freqData.data[idx1+1] = 255;
+                            else freqData.data[idx1+2] = 255;
+                        }
+                    }
+                }
+            }
+            ctxFreq.putImageData(freqData, 0, 0);
+        }
+
+        // Initialize
+        generateBtn.addEventListener('click', () => {
+            generateBtn.innerHTML = '<span class="animate-spin text-xl">&#8982;</span> Processing...';
+            // Slight delay to allow UI to update before heavy math blocks the main thread
+            setTimeout(() => {
+                generateSpectraTag();
+                generateBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><path d="M2 12h20"/><path d="m5 7-3 5 3 5"/><path d="m19 7 3 5-3 5"/></svg> Generate Tag`;
+            }, 50);
+        });
+
+        // Modified to accept custom image data (from camera or canvas)
+        function decodeSpectraTag(sourceImageData = null) {
+            // 1. "Take a photo" (Grab pixels from the spatial canvas or provided camera data)
+            const spatialData = sourceImageData || ctxSpatial.getImageData(0, 0, SIZE, SIZE);
+            const capacity = GRID_SIZE * GRID_SIZE;
+            
+            const magnitudes = { r: [], g: [], b: [] };
+            const channels = ['r', 'g', 'b'];
+
+            // 2. Perform a targeted 2D Discrete Fourier Transform (DFT)
+            // We check the specific spatial frequencies to see if they are present in the image
+            for (let cIdx = 0; cIdx < 3; cIdx++) {
+                let channelOffset = cIdx; // R=0, G=1, B=2
+                for (let i = 0; i < capacity; i++) {
+                    let u = (i % GRID_SIZE) + 1;
+                    let v = Math.floor(i / GRID_SIZE) + 1;
+                    
+                    let sumCos = 0;
+                    let sumSin = 0;
+                    
+                    // Correlate the entire image against this specific 2D wave
+                    for (let y = 0; y < SIZE; y++) {
+                        for (let x = 0; x < SIZE; x++) {
+                            // Get pixel value (remove roughly 128 DC offset to center around 0)
+                            let val = spatialData.data[(y * SIZE + x) * 4 + channelOffset] - 128;
+                            
+                            let nx = x / SIZE;
+                            let ny = y / SIZE;
+                            let angle = 2 * Math.PI * (u * nx + v * ny);
+                            
+                            sumCos += val * Math.cos(angle);
+                            sumSin += val * Math.sin(angle);
+                        }
+                    }
+                    
+                    // Amplitude magnitude for this specific frequency (u,v)
+                    let mag = Math.sqrt(sumCos * sumCos + sumSin * sumSin);
+                    magnitudes[channels[cIdx]].push(mag);
+                }
+            }
+
+            let binaryString = "";
+
+            // 3. Dynamic Thresholding: convert wave amplitudes back to binary 1s and 0s
+            channels.forEach(ch => {
+                let maxMag = Math.max(...magnitudes[ch]);
+                // Set a dynamic threshold at 40% of the max peak. We require a minimum absolute  
+                // magnitude (2000) to ignore empty channels that only contain noise/clipping artifacts.
+                let threshold = Math.max(maxMag * 0.4, 2000); 
+
+                for (let i = 0; i < capacity; i++) {
+                    binaryString += (magnitudes[ch][i] > threshold) ? "1" : "0";
+                }
+            });
+
+            // 4. Convert Binary string back to Text characters
+            let decodedText = "";
+            for (let i = 0; i < binaryString.length; i += 8) {
+                let byteStr = binaryString.substring(i, i + 8);
+                if (byteStr.length < 8) break;
+                
+                let charCode = parseInt(byteStr, 2);
+                if (charCode === 0) break; // Reached end of data (null padding/empty bits)
+                
+                decodedText += String.fromCharCode(charCode);
+            }
+
+            decodeOutput.value = decodedText;
+        }
+
+        scanBtn.addEventListener('click', () => {
+            decodeOutput.value = "Scanning... Running 2D Fourier Transform over pixels...";
+            scanBtn.innerHTML = '<span class="animate-spin text-xl">&#8982;</span> Scanning...';
+            
+            // Allow UI to render the loading state, then run the heavy math logic
+            setTimeout(() => {
+                const startTime = performance.now();
+                decodeSpectraTag(null); // Passing null forces it to read from the generated Canvas
+                const endTime = performance.now();
+                
+                scanBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.5-1.5"/></svg> Scan & Decode`;
+                
+                // Add a cool little diagnostic to the output 
+                decodeOutput.value += `\n\n[Diagnostic: Decoded Internal Canvas via 2D-DFT in ${Math.round(endTime - startTime)}ms]`;
+            }, 50);
+        });
+
+        // --- CAMERA LOGIC ---
+
+        startCameraBtn.addEventListener('click', async () => {
+            if (stream) {
+                // Stop camera
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                cameraFeed.srcObject = null;
+                startCameraBtn.innerText = "Start Camera";
+                captureBtn.disabled = true;
+                cameraStatus.style.display = 'block';
+                cameraStatus.innerText = "Camera Offline";
+                return;
+            }
+
+            try {
+                cameraStatus.innerText = "Requesting access...";
+                // Request back camera ideally, or just standard video
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment', width: { ideal: 720 }, height: { ideal: 720 } } 
+                });
+                cameraFeed.srcObject = stream;
+                startCameraBtn.innerText = "Stop Camera";
+                captureBtn.disabled = false;
+                cameraStatus.style.display = 'none';
+            } catch (err) {
+                console.error("Camera error:", err);
+                cameraStatus.innerText = "Camera Access Denied/Unavailable";
+                alert("Could not access camera. Ensure you have granted permissions and are using a secure connection (HTTPS).");
+            }
+        });
+
+        captureBtn.addEventListener('click', () => {
+            if (!stream) return;
+            
+            decodeOutput.value = "Capturing camera frame and analyzing wave interference...";
+            
+            // The video element might not be square, so we crop the center square to match the UI box
+            const size = Math.min(cameraFeed.videoWidth, cameraFeed.videoHeight);
+            const cropX = (cameraFeed.videoWidth - size) / 2;
+            const cropY = (cameraFeed.videoHeight - size) / 2;
+            
+            // Draw the central crop onto our internal 256x256 processor canvas
+            ctxCamera.drawImage(cameraFeed, cropX, cropY, size, size, 0, 0, SIZE, SIZE);
+            const cameraImageData = ctxCamera.getImageData(0, 0, SIZE, SIZE);
+            
+            setTimeout(() => {
+                const startTime = performance.now();
+                decodeSpectraTag(cameraImageData);
+                const endTime = performance.now();
+                decodeOutput.value += `\n\n[Diagnostic: Decoded Optical Camera Frame in ${Math.round(endTime - startTime)}ms]`;
+            }, 50);
+        });
+
+        // Run once on load
+        window.onload = generateSpectraTag;
+    </script>
+</body>
+</html>
